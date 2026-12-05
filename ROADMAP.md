@@ -8,6 +8,10 @@ Super Gloss stays minimal and should just work. Each item below has to fit that.
 2. **Lemmatizers beyond English** (French, German, Spanish, …), so "ran → run"-style matching works in every language.
 3. **UI tests.** Automated tests for the hotkey and focus behavior. (The universal build and the signed, notarized DMG shipped in 1.0.0.)
 
+## Shipped in 1.3.3
+
+- **No flash at launch.** An empty AutoFill panel no longer pops up and vanishes under the search line when Super Gloss opens, or under the find field on `⌘F`.
+
 ## Shipped in 1.3.2
 
 - **Update checks that get through.** Check for Updates no longer fails with "GitHub answered 403" when other apps on your network have been asking GitHub too.

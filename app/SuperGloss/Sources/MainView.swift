@@ -214,6 +214,9 @@ struct SearchField: View {
                 .font(Self.font)
                 .focused(focused)
                 .autocorrectionDisabled()
+                // Untyped, a focused field gets macOS's AutoFill panel (contacts, passwords),
+                // which flashes up empty and goes. A type AutoFill has nothing for keeps it away.
+                .textContentType(.flightNumber)
                 .onSubmit { model.submit() }
                 // On the home page ↑↓ walk its words; ⌥↑↓ go along the related words. Otherwise
                 // the keys that scroll a document scroll the entries (below).
@@ -417,6 +420,7 @@ struct FittedField: View {
                     .textFieldStyle(.plain)
                     .focused(focused)
                     .autocorrectionDisabled()
+                    .textContentType(.flightNumber) // see the search field
                     .onKeyPress(keys: [.return, .downArrow, .upArrow, .escape, .tab], phases: [.down, .repeat], action: onKey)
                     .accessibilityLabel(prompt)
             }
