@@ -25,6 +25,8 @@ protocol ArticleController: AnyObject {
     func indexQuery(_ query: String)
     func indexMove(_ direction: Int)
     func indexClose(_ exit: IndexExit)
+    /// A picture of the page as it is on screen, for a swipe to carry away.
+    func snapshot(_ done: @escaping @MainActor (NSImage?) -> Void)
 }
 
 /// How the list of the page's dictionaries closes.

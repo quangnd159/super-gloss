@@ -58,7 +58,7 @@ struct MainView: View {
             let lead = column.lead
             VStack(spacing: 0) {
                 header(lead: lead, width: column.width)
-                ZStack(alignment: .topLeading) {
+                SwipeStage(model: model) {
                     ArticleView(model: model)
                         .opacity(model.query.isEmpty || model.noResults ? 0 : 1)
                     if model.query.isEmpty {
@@ -69,8 +69,6 @@ struct MainView: View {
                             .padding(.top, 26)
                     }
                 }
-                .background { SwipeArea(model: model) }
-                .overlay { SwipeArrow() }
             }
             .overlay(alignment: .top) { IndexingLine(progress: model.indexingProgress) }
             .overlay(alignment: .topTrailing) { navButtons.padding(.trailing, 13) }
