@@ -169,10 +169,6 @@ final class ArticleCoordinator: NSObject, ArticleController, WKURLSchemeHandler,
     }
     func pronounce() { run("sg.pronounce() || null") }
     func setZoom(_ zoom: Double) { web?.pageZoom = zoom }
-    func snapshot(_ done: @escaping @MainActor (NSImage?) -> Void) {
-        guard let web else { return done(nil) }
-        web.takeSnapshot(with: nil) { image, _ in done(image) }
-    }
     func setIcons(_ on: Bool) { run("sg.icons(\(on))") }
     func hideCurrent(_ hide: Bool) { run("sg.hideCurrent(\(hide))") }
 
@@ -243,8 +239,6 @@ final class ArticleCoordinator: NSObject, ArticleController, WKURLSchemeHandler,
             (web as? ArticleWebView)?.menuShare = body["share"] as? Bool ?? false
         case "shareable":
             model.canShare = body["on"] as? Bool ?? false
-        case "revealed":
-            Swipe.shared.pageRevealed()
         case "wide":
             model.overWide = body["on"] as? Bool ?? false
         case "share":

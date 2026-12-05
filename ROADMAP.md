@@ -9,7 +9,7 @@ Super Gloss stays minimal and should just work. Each item below has to fit that.
 
 ## Coming in 1.4.0
 
-- **Back and forward, the Mac way.** `⌘←` and `⌘→` go back and forward while a word is up, and so does a swipe across the trackpad, with an arrow at the edge that fills when letting go will turn the page. (Space still types a space in the search line, for lookups like "hard shoulder"; Page Down and the arrow keys page from there.)
+- **Back and forward, the Mac way.** `⌘←` and `⌘→` go back and forward while a word is up, and so does a sideways swipe on the trackpad. Like the keys, the page changes at once. (Space still types a space in the search line, for lookups like "hard shoulder"; Page Down and the arrow keys page from there.)
 
 ## Shipped in 1.3.3
 

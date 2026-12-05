@@ -140,7 +140,6 @@
       if (gen !== generation || !col.classList.contains('loading')) return;
       col.classList.remove('loading');
       dropGhost();
-      native({ type: 'revealed' });
       const then = col._onReveal;
       col._onReveal = null;
       if (then) then();
