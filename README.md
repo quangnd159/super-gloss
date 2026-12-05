@@ -51,7 +51,7 @@ On first launch, drop a folder of dictionaries onto the window (or choose **File
 | `⌥↑` `⌥↓` | move along the word strip |
 | `⌘J` | go to a dictionary: a list of every dictionary on the page. Type to narrow it (`ldoce`, `oald`, `thes`), `↑` `↓` to look through them, `Return` to stay, `Esc` to go back |
 | `⌥⌘←` `⌥⌘→` | hide / show the dictionary you're reading |
-| `⌘[` `⌘]` (or a mouse's side buttons) | back / forward |
+| `⌘[` `⌘]`, `⌘←` `⌘→`, a sideways swipe, or a mouse's side buttons | back / forward |
 | `Esc` or `⇧⌘H` | clear the search line and go home to your saved and recent words |
 | `⌘D` | save the word, or remove it; on the home page, the word you've picked with `↓` |
 | `⌘P` | pronounce |

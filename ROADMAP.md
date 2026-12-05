@@ -7,7 +7,7 @@ Super Gloss stays minimal and should just work. Each item below has to fit that.
 1. **Lemmatizers beyond English** (French, German, Spanish, …), so "ran → run"-style matching works in every language.
 2. **UI tests.** Automated tests for the hotkey and focus behavior. (The universal build and the signed, notarized DMG shipped in 1.0.0.)
 
-## Coming in 1.4.0
+## Shipped in 1.4.0
 
 - **Back and forward, the Mac way.** `⌘←` and `⌘→` go back and forward while a word is up, and so does a sideways swipe on the trackpad. Like the keys, the page changes at once. (Space still types a space in the search line, for lookups like "hard shoulder"; Page Down and the arrow keys page from there.)
 
