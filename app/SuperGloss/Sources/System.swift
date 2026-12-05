@@ -129,6 +129,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
             let code = event.keyCode
+            // ⌘←/→ go back and forward, as on a web page, while a word is up. On the home page,
+            // in the find and ⌘J lines, and with nowhere to go, they move the caret as usual.
+            if mods == [.command], code == 123 || code == 124 {
+                let went = MainActor.assumeIsolated { () -> Bool in
+                    let m = AppModel.shared
+                    guard !m.query.isEmpty, !m.finding, !m.indexing else { return false }
+                    switch code {
+                    case 123 where !m.backStack.isEmpty: m.goBack()
+                    case 124 where !m.forwardStack.isEmpty: m.goForward()
+                    default: return false
+                    }
+                    return true
+                }
+                return went ? nil : event
+            }
             guard mods == [.command, .option] else { return event }
             switch code {
             case 125, 126: MainActor.assumeIsolated { AppModel.shared.stepSource(code == 125 ? 1 : -1) }

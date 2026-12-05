@@ -548,6 +548,14 @@
     const t = performance.now();
     if (t - wheeled > 150) { wheeled = t; post({ type: 'wheel' }); }
   }, { passive: true });
+  // An entry wider than the column (a big table) scrolls sideways, so a swipe over it
+  // scrolls it instead of going back or forward. Said only when it is.
+  let wide = false;
+  const setWide = (on) => { if (on !== wide) { wide = on; post({ type: 'wide', on }); } };
+  document.documentElement.addEventListener('pointerenter', () => {
+    setWide(document.body.scrollWidth > document.body.clientWidth + 1);
+  });
+  document.documentElement.addEventListener('pointerleave', () => setWide(false));
 
   // Typing while an article has focus goes back to the search field (or the find
   // line, which also takes Return and ⇧Return to step through matches). ↑↓ and Space

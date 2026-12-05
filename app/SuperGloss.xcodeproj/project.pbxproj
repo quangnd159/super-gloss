@@ -10,6 +10,7 @@
 		08FCE36B52ED893C67CEFD53 /* UpdatePill.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61D1FC044D98A87644D6F70F /* UpdatePill.swift */; };
 		108025A2D1671268368EE375 /* Credits.rtf in Resources */ = {isa = PBXBuildFile; fileRef = BBD8C7029B6A0FDE1F4C8764 /* Credits.rtf */; };
 		1B67BC6DB1AC948AF9B41D3F /* SuperGlossApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B049D45ADB627DCC68B5115 /* SuperGlossApp.swift */; };
+		41F6C9FF667402DA29743AB1 /* Swipe.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5B09C0C71B03D8F5DA3ADB8 /* Swipe.swift */; };
 		4225F249FFB11CD795785E86 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A8871BABC101E5208831752 /* SettingsView.swift */; };
 		625A704025ACAC0D7F823D6B /* System.swift in Sources */ = {isa = PBXBuildFile; fileRef = 867D86E8748C5FFD88958566 /* System.swift */; };
 		629EFC66520B19B0C2EC1DCA /* ArticleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46BA7A4041C5F5972C71961A /* ArticleView.swift */; };
@@ -39,6 +40,7 @@
 		B282A9FF851F641C0A8287F6 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		BBD8C7029B6A0FDE1F4C8764 /* Credits.rtf */ = {isa = PBXFileReference; lastKnownFileType = text.rtf; path = Credits.rtf; sourceTree = "<group>"; };
 		D03EE20DABE08D8B971D5764 /* MainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainView.swift; sourceTree = "<group>"; };
+		D5B09C0C71B03D8F5DA3ADB8 /* Swipe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Swipe.swift; sourceTree = "<group>"; };
 		ED7194E62936D9B75A6FE7C3 /* ShareCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCard.swift; sourceTree = "<group>"; };
 		F8D3D12FC8AC90D7302DE597 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -75,6 +77,7 @@
 				ED7194E62936D9B75A6FE7C3 /* ShareCard.swift */,
 				435717465F03B93179867D3C /* ShortcutsView.swift */,
 				9B049D45ADB627DCC68B5115 /* SuperGlossApp.swift */,
+				D5B09C0C71B03D8F5DA3ADB8 /* Swipe.swift */,
 				867D86E8748C5FFD88958566 /* System.swift */,
 				61D1FC044D98A87644D6F70F /* UpdatePill.swift */,
 				09F7448044FECDAFF782705D /* Updater.swift */,
@@ -195,6 +198,7 @@
 				6A98AA9D2FA3BCBCF6283149 /* ShareCard.swift in Sources */,
 				9CBB0B905C1D22990435B61B /* ShortcutsView.swift in Sources */,
 				1B67BC6DB1AC948AF9B41D3F /* SuperGlossApp.swift in Sources */,
+				41F6C9FF667402DA29743AB1 /* Swipe.swift in Sources */,
 				625A704025ACAC0D7F823D6B /* System.swift in Sources */,
 				08FCE36B52ED893C67CEFD53 /* UpdatePill.swift in Sources */,
 				9C3A630A9CC58CDBDD1B6A03 /* Updater.swift in Sources */,

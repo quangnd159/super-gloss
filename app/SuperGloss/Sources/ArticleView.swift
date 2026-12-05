@@ -125,6 +125,7 @@ final class ArticleCoordinator: NSObject, ArticleController, WKURLSchemeHandler,
     // MARK: ArticleController
 
     func show(_ result: LookupResult?, dictionaries: [DictSummary], landing: Landing?) {
+        model.overWide = false // the entry under the pointer is going; the next says if it's wide
         guard let result, !result.hits.isEmpty else {
             run("window.sg && sg.clear()")
             return
@@ -238,6 +239,8 @@ final class ArticleCoordinator: NSObject, ArticleController, WKURLSchemeHandler,
             (web as? ArticleWebView)?.menuShare = body["share"] as? Bool ?? false
         case "shareable":
             model.canShare = body["on"] as? Bool ?? false
+        case "wide":
+            model.overWide = body["on"] as? Bool ?? false
         case "share":
             share(body)
         case "current":

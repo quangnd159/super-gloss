@@ -269,6 +269,7 @@
       case 'wheel':
         cancelHold();
         break;
+      case 'wide': native({ type: 'wide', on: !!m.on }); break;
       case 'lookup':
         reportPlace();
         native({ type: 'lookup', word: String(m.word || '') });

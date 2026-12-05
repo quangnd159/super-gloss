@@ -116,6 +116,8 @@ final class AppModel {
 
     /// The page has a selection in one entry, for File › Share as Image.
     var canShare = false
+    /// The pointer is over an entry that scrolls sideways, so a swipe there scrolls it.
+    @ObservationIgnored var overWide = false
 
     /// A passing word to the reader, in the window's corner; it leaves on its own.
     private(set) var notice: String?

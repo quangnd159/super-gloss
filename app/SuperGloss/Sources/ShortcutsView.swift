@@ -35,8 +35,9 @@ struct ShortcutsView: View {
                 ShortcutRow("Hide or show any dictionary", gesture: "Click its name")
             }
             Section("Go") {
-                ShortcutRow("Back", keys: ["⌘", "["])
-                ShortcutRow("Forward", keys: ["⌘", "]"])
+                ShortcutRow("Back", keys: ["⌘", "["], or: ["⌘", "←"])
+                ShortcutRow("Forward", keys: ["⌘", "]"], or: ["⌘", "→"])
+                ShortcutRow("Back or forward on a trackpad", gesture: "Swipe left or right with two fingers")
                 ShortcutRow("Back or forward with a mouse", gesture: "Its side buttons")
                 ShortcutRow("Home: saved and recent words", keys: ["⇧", "⌘", "H"])
                 ShortcutRow("Surprise me", keys: ["⌘", "R"])
