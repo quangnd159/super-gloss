@@ -555,19 +555,12 @@
   });
   document.documentElement.addEventListener('pointerleave', () => setWide(false));
 
-  // Typing while an article has focus goes back to the search field (or the find
-  // line, which also takes Return and ⇧Return to step through matches). ↑↓ and Space
-  // scroll, as in any document; ⌥↑↓ keep their meaning, along the related words.
+  // ↑↓ and Space scroll, as in any document; ⌥↑↓ keep their meaning, along the related
+  // words. Typing goes back to the search line natively (ArticleWebView.keyDown).
   document.addEventListener('keydown', (e) => {
-    if (e.metaKey || e.ctrlKey) return;
-    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.shiftKey && e.altKey) {
+    if (e.metaKey || e.ctrlKey || !e.altKey) return;
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.shiftKey) {
       post({ type: 'key', key: 'Alt' + e.key });
-      e.preventDefault();
-      return;
-    }
-    if (e.altKey) return;
-    if ((e.key.length === 1 && e.key !== ' ') || e.key === 'Escape' || e.key === 'Enter') {
-      post({ type: 'key', key: e.key === 'Enter' && e.shiftKey ? 'ShiftEnter' : e.key });
       e.preventDefault();
     }
   });

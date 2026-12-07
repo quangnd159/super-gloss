@@ -250,6 +250,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static func presentMain() {
         if let w = mainWindow() {
             w.makeKeyAndOrderFront(nil)
+            // Keys typed during the summon are already queued. If the search line has the
+            // keyboard, select its word now, so the first of them replaces it.
+            if let editor = w.firstResponder as? NSTextView, editor.isFieldEditor,
+               editor.string == AppModel.shared.query {
+                editor.selectAll(nil)
+            }
         } else {
             AppModel.shared.openMainWindow?()
         }

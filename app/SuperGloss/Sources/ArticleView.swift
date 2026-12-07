@@ -35,6 +35,7 @@ struct ArticleView: NSViewRepresentable {
         web.pageZoom = model.zoom
         web.lookUp = { [weak model] w in model?.commit(w) }
         web.share = { [weak c] present in c?.shareAsImage(present: present) }
+        web.typed = { [weak model] k in model?.typed(k) }
         c.web = web
         model.article = c
         web.load(URLRequest(url: URL(string: "sgloss://app/index.html")!))
@@ -56,6 +57,27 @@ final class ArticleWebView: WKWebView {
     var lookUp: ((String) -> Void)?
     /// Asks the page for its selection, to show the share preview (true) or only to have its cards ready.
     var share: ((Bool) -> Void)?
+    var typed: ((String) -> Void)?
+
+    /// Typing in the article goes back to the search line (or the find or ⌘J line). Taken
+    /// here, not in the page's script, so fast keys arrive in order: a round trip through
+    /// the page would let the next key, typed into the line directly, overtake it.
+    override func keyDown(with e: NSEvent) {
+        if let key = Self.typedKey(e) { typed?(key) } else { super.keyDown(with: e) }
+    }
+
+    private static func typedKey(_ e: NSEvent) -> String? {
+        let mods = e.modifierFlags.intersection([.command, .control, .option, .shift])
+        guard mods.isDisjoint(with: [.command, .control, .option]) else { return nil }
+        switch e.keyCode {
+        case 53: return "Escape"
+        case 36, 76: return mods.contains(.shift) ? "ShiftEnter" : "Enter"
+        default: break
+        }
+        guard let s = e.characters, s.unicodeScalars.count == 1, let c = s.unicodeScalars.first,
+              c.value > 0x20, c.value != 0x7f, !(0xF700...0xF8FF).contains(c.value) else { return nil }
+        return s
+    }
 
     override func registerForDraggedTypes(_ newTypes: [NSPasteboard.PasteboardType]) {}
 

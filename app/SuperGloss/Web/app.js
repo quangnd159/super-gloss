@@ -318,19 +318,14 @@
   }
   // With the page itself in focus (a click between entries, on a name), keys go where an
   // entry's go (frame.js keeps the same rules): ↑↓ and Space scroll, ⌥↑↓ go along the
-  // related words, typing searches. While ⌘J's list is open, ↑↓ go through it.
+  // related words. While ⌘J's list is open, ↑↓ go through it. Typing is taken natively,
+  // before it reaches the page (ArticleWebView.keyDown).
   document.addEventListener('keydown', (e) => {
-    if (e.metaKey || e.ctrlKey) return;
-    let key = null;
-    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.shiftKey) {
-      if (!e.altKey && !index.open) return;
-      key = (e.altKey ? 'Alt' : '') + e.key;
-    }
-    else if (e.altKey) return;
-    else if ((e.key.length === 1 && e.key !== ' ') || e.key === 'Escape' || e.key === 'Enter') {
-      key = e.key === 'Enter' && e.shiftKey ? 'ShiftEnter' : e.key;
-    }
-    if (key) { native({ type: 'key', key }); e.preventDefault(); }
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    if (!e.altKey && !index.open) return;
+    native({ type: 'key', key: (e.altKey ? 'Alt' : '') + e.key });
+    e.preventDefault();
   });
 
   // A right-click on the page itself (a name, the space between entries) has no word to

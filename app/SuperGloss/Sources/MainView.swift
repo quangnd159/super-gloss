@@ -109,9 +109,13 @@ struct MainView: View {
         .onChange(of: model.focusTick) {
             model.endShare()
             fieldFocused = true
-            if model.selectAll {
+            if model.selectAll || model.caretAtEnd {
+                // A tick later too: when the line already had focus, its focus doesn't change (below).
+                let sel = model.selectAll ? #selector(NSText.selectAll(_:)) : #selector(NSResponder.moveToEndOfDocument(_:))
                 DispatchQueue.main.async {
-                    NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil)
+                    model.caretAtEnd = false
+                    guard model.query == model.queryAtFocus else { return }
+                    NSApp.sendAction(sel, to: nil, from: nil)
                 }
             }
         }
@@ -126,6 +130,14 @@ struct MainView: View {
         // Going back to the search line keeps the place the list is showing.
         .onChange(of: fieldFocused) {
             if fieldFocused && model.indexing { model.endIndex(.stay, refocus: false) }
+            // A key typed in the article continues the line: the caret goes to the end as the
+            // line takes focus, before the next key is handled.
+            if fieldFocused && model.caretAtEnd {
+                model.caretAtEnd = false
+                if model.query == model.queryAtFocus {
+                    NSApp.sendAction(#selector(NSResponder.moveToEndOfDocument(_:)), to: nil, from: nil)
+                }
+            }
         }
         .onChange(of: model.findFocusTick) {
             model.endShare()

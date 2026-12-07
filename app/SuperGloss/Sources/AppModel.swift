@@ -74,9 +74,14 @@ final class AppModel {
     private(set) var selected = 0
     private(set) var shown: LookupResult?
     private(set) var noResults = false
-    /// Incremented to ask the search field to take focus (and select all when `selectAll`).
+    /// Incremented to ask the search field to take focus, then select all when `selectAll`,
+    /// or put the caret at the end when `caretAtEnd`.
     private(set) var focusTick = 0
     private(set) var selectAll = false
+    var caretAtEnd = false
+    /// The line as it was when focus was asked for. Keys typed before the field takes it
+    /// leave it different, and are kept rather than selected for the next key to replace.
+    private(set) var queryAtFocus = ""
 
     // MARK: navigation
 
@@ -566,8 +571,10 @@ final class AppModel {
         }
     }
 
-    func requestFocus(selectAll: Bool) {
+    func requestFocus(selectAll: Bool, caretAtEnd: Bool = false) {
         self.selectAll = selectAll
+        self.caretAtEnd = caretAtEnd
+        queryAtFocus = query
         focusTick &+= 1
     }
 
@@ -619,8 +626,10 @@ final class AppModel {
             clear()
             return
         }
-        requestFocus(selectAll: false)
+        // The line takes focus with its text selected; the caret goes to the end so the
+        // next key continues the word instead of replacing it.
         query += key
+        requestFocus(selectAll: false, caretAtEnd: true)
     }
 
     private func record(_ w: String) {
