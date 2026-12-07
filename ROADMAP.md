@@ -7,6 +7,12 @@ Super Gloss stays minimal and should just work. Each item below has to fit that.
 1. **Lemmatizers beyond English** (French, German, Spanish, …), so "ran → run"-style matching works in every language.
 2. **UI tests.** Automated tests for the hotkey and focus behavior. (The universal build and the signed, notarized DMG shipped in 1.0.0.)
 
+## Shipped in 1.5.0
+
+- **A preview for Share as Image.** `⇧⌘I` (or right-click a selection) now opens the card in the window instead of the share menu, in three sizes: portrait (1080 × 1350), square (1080 × 1080) and story (1080 × 1920). A story card keeps its text clear of what story apps lay over the top and bottom.
+- **Light or dark card**, whatever theme you read in.
+- **Copy or Save.** `Return` or `⌘C` copies the card, `⌘S` saves it straight to Downloads, and the card can be dragged into another app. Super Gloss remembers your last size and theme, and makes every card ahead of time, so switching is instant.
+
 ## Shipped in 1.4.0
 
 - **Back and forward, the Mac way.** `⌘←` and `⌘→` go back and forward while a word is up, and so does a sideways swipe on the trackpad. Like the keys, the page changes at once. (Space still types a space in the search line, for lookups like "hard shoulder"; Page Down and the arrow keys page from there.)

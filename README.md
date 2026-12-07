@@ -55,7 +55,7 @@ On first launch, drop a folder of dictionaries onto the window (or choose **File
 | `Esc` or `⇧⌘H` | clear the search line and go home to your saved and recent words |
 | `⌘D` | save the word, or remove it; on the home page, the word you've picked with `↓` |
 | `⌘P` | pronounce |
-| `⇧⌘I`, or right-click a selection | share the passage you've selected in an entry as an image |
+| `⇧⌘I`, or right-click a selection | preview the passage you've selected in an entry as an image: `←` `→` for portrait (1080 × 1350), square (1080 × 1080) or story (1080 × 1920), `↑` `↓` for a light or dark card whatever theme you read in, `Return` or `⌘C` to copy, `⌘S` to save it to Downloads, or drag the card out |
 | `⌘R` | a random word |
 | `⌘=` `⌘-` `⌘0` | text size |
 | `⌘/` | every keyboard shortcut |
