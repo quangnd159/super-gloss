@@ -4,32 +4,37 @@
 // Cards are text only: the entry's pictures are neither loaded (ArticleView) nor shown.
 //
 // Query: e (the entries, as the reading page has them), word, name (the dictionary's short
-// name), and the selection: start and end ("2.0.1:14", a path of child indices from the
-// entry's <body>, then an offset), and text, what that range reads (Range.toString).
+// name), the selection: start and end ("2.0.1:14", a path of child indices from the
+// entry's <body>, then an offset), and text, what that range reads (Range.toString), and
+// size, the card to lay out first (SIZES; portrait if none).
 //
-// Ends with <html data-state="ready | too-long | error">, and the same as a message to
-// webkit.messageHandlers.card. Nothing waits on an animation frame: none comes in a view
-// that is never on screen.
+// The entry loads once; layoutCard(size) then lays the card out again at another size.
+// Each layout ends with <html data-state="ready | too-long | error" data-size="…">, and the
+// same as a message to webkit.messageHandlers.card. Nothing waits on an animation frame:
+// none comes in a view that is never on screen.
 (() => {
   const P = Object.fromEntries(new URLSearchParams(location.search));
   const html = document.documentElement;
   const finish = (state, info) => {
     html.dataset.state = state;
+    if (info?.size) html.dataset.size = info.size;
     try { window.webkit.messageHandlers.card.postMessage({ state, ...info }); } catch (_) {}
   };
-  card().catch((err) => finish('error', { reason: String(err) }));
+  card().catch((err) => finish('error', { size: P.size, reason: String(err) }));
 
   async function card() {
-    // CSS px, captured at 2x: 1080×1350.
-    const W = 540, H = 675, side = 48, colW = W - 2 * side;
-    const inset = 46; // byline top, mark bottom
+    // CSS px, captured at 2x, all 1080 wide: the passage keeps its measure at every size.
+    // `inset` is the byline's top and the mark's bottom; a story's keeps them clear of the
+    // name and the reply line a story app lays over its top and bottom.
+    const SIZES = { portrait: { H: 675, inset: 46 }, square: { H: 540, inset: 46 }, story: { H: 960, inset: 125 } };
+    const W = 540, side = 48, colW = W - 2 * side;
     const pad = 34; // at least this between byline or mark and the passage
-    const lo = inset + 18 + pad, hi = H - inset - 16 - pad; // the byline's line is 18 tall, the mark's 16
-    const room = hi - lo;
+    // Set per size (layout): the byline's line is 18 tall, the mark's 16.
+    let lo = 0, room = 0;
     // Body text, CSS px on the card. Whole blocks around the passage while they fit at
     // FBLOCKS or larger; below that, the passage's own rows take the room.
     const FMIN = 17, FMAX = 30, FBLOCKS = 22;
-    for (const [k, v] of Object.entries({ W, H, side, inset })) html.style.setProperty('--' + k, v + 'px');
+    for (const [k, v] of Object.entries({ W, side })) html.style.setProperty('--' + k, v + 'px');
 
     const el = (tag, cls, text) => {
       const e = document.createElement(tag);
@@ -313,20 +318,32 @@
     // grammar label, a cross-reference) keeps its colour. Each grey run is wrapped in an
     // element of no kind the entry's styles know, which changes nothing but its colour (a
     // highlight would need a rendering update to show, and a view never on screen has none).
+    // Wrapping moves the range's ends off its text, so a range over the same text is returned:
+    // each piece is a text node of its own, which wrapping another leaves alone.
     function ink(doc, range) {
       const win = doc.defaultView;
       // foreign pages are inverted in dark (article.css): the light ink inverts to the dark one
       const dark = doc.body.classList.contains('sg-native') && win.matchMedia('(prefers-color-scheme: dark)').matches;
-      const grey = pieces(doc, range).filter((p) => {
+      const ps = pieces(doc, range);
+      if (!ps.length) return range;
+      const wrap = new Map();
+      for (const p of ps) {
         const [r, g, b] = win.getComputedStyle(p.startContainer.parentElement).color.match(/[\d.]+/g).map(Number);
-        return Math.max(r, g, b) - Math.min(r, g, b) <= 24;
-      });
-      for (const p of grey) {
+        if (Math.max(r, g, b) - Math.min(r, g, b) > 24) continue;
         const w = doc.createElement('sg-ink');
         w.style.setProperty('color', dark ? '#ececec' : '#1d1d1f', 'important');
         w.style.setProperty('-webkit-text-fill-color', 'currentColor', 'important');
-        p.surroundContents(w);
+        wrap.set(p, w);
       }
+      const first = ps[0], last = ps[ps.length - 1];
+      const out = doc.createRange();
+      // the ends are read before any wrapping can move them
+      const start = wrap.has(first) ? null : [first.startContainer, first.startOffset];
+      const end = wrap.has(last) ? null : [last.endContainer, last.endOffset];
+      for (const [p, w] of wrap) p.surroundContents(w);
+      if (start) out.setStart(...start); else out.setStartBefore(wrap.get(first));
+      if (end) out.setEnd(...end); else out.setEndAfter(wrap.get(last));
+      return out;
     }
 
     // ---------- the card ----------
@@ -370,8 +387,8 @@
       return e;
     }
     const [Hf, Pf] = await Promise.all([frame(hdv), frame(pv)]);
-    if (!Pf.sel) return finish('error', { reason: 'not-found' });
-    const range = Pf.sel;
+    if (!Pf.sel) return finish('error', { size: P.size, reason: 'not-found' });
+    let range = Pf.sel;
     const headInk = Hf.doc.createElement('link');
     headInk.rel = 'stylesheet';
     headInk.href = new URL('head.css', location.href).href;
@@ -443,6 +460,7 @@
     lay(Pf, 1);
     const fe = bodySize(Pf.doc, range);
     const titleH = title.offsetHeight + titleGap;
+    let inked = false;
 
     // The card at body size f: whole blocks around the passage ('blocks'), or the
     // passage's rows with as many of their neighbours as fit ('rows'). Null if it can't fit.
@@ -483,8 +501,8 @@
       return g && g.total <= room ? g : null;
     };
     // The frames are laid out for the last plan made: asked for again, it stands.
-    let laid = {};
-    const plan = (f, mode) => (laid.f === f && laid.mode === mode ? laid : (laid = { f, mode, g: make(f, mode) })).g;
+    let laid = {}, laidH = 0;
+    const plan = (f, mode) => (laid.f === f && laid.mode === mode && laidH === room ? laid : (laidH = room, laid = { f, mode, g: make(f, mode) })).g;
     // The largest body size, in half pixels, at which `mode` fits.
     const largest = (mode) => {
       if (plan(FMAX, mode)) return FMAX;
@@ -493,57 +511,78 @@
       while (a < b) { const m = Math.ceil((a + b) / 2); if (plan(m / 2, mode)) a = m; else b = m - 1; }
       return a / 2;
     };
-    const fb = largest('blocks');
-    const fr = fb >= FBLOCKS ? null : largest('rows');
-    const best = fb >= FBLOCKS ? plan(fb, 'blocks') : fr && plan(fr, 'rows');
-    if (!best) return finish('too-long'); // a card is never cut
+    // What a layout adds to the card, gone before the next.
+    const placed = [];
+    const add = (into, e) => { into.append(e); placed.push(e); return e; };
+    function layout(size) {
+      const S = SIZES[size];
+      if (!S) return finish('error', { size, reason: 'no such size' });
+      placed.splice(0).forEach((e) => e.remove());
+      hdv.hidden = false;
+      hdv.style.marginBottom = '';
+      html.style.setProperty('--H', S.H + 'px');
+      html.style.setProperty('--inset', S.inset + 'px');
+      lo = S.inset + 18 + pad;
+      room = S.H - S.inset - 16 - pad - lo;
 
-    const { z, zh, hh, s, e, L } = best;
-    const place = (win, fr, a, b, k) => {
-      win.style.height = Math.ceil((b - a) * k) + 'px';
-      fr.f.style.transform = `translate(${-fr.edge.l * k}px, ${-a * k}px) scale(${k})`;
+      const fb = largest('blocks');
+      const fr = fb >= FBLOCKS ? null : largest('rows');
+      const best = fb >= FBLOCKS ? plan(fb, 'blocks') : fr && plan(fr, 'rows');
+      if (!best) return finish('too-long', { size }); // a card is never cut
+      // Once, for the first size that fits: a passage too long for every size, which can run
+      // to thousands of runs, is never inked. Colour moves no line, so the plan stands.
+      if (!inked) { range = ink(Pf.doc, range); inked = true; }
+
+      const { z, zh, hh, s, e, L } = best;
+      const place = (win, fr, a, b, k) => {
+        win.style.height = Math.ceil((b - a) * k) + 'px';
+        fr.f.style.transform = `translate(${-fr.edge.l * k}px, ${-a * k}px) scale(${k})`;
+      };
+      if (best.showHead) {
+        place(hdv, Hf, hh.t0, hh.hb, zh);
+        if (hh.clamp) {
+          const dot = el('span', 'ell', '…');
+          const rh = (hh.row.b - hh.row.t) * zh;
+          dot.style.fontSize = Math.round(rh * 0.62) + 'px';
+          dot.style.top = (hh.row.t - hh.t0) * zh + rh * 0.22 + 'px';
+          dot.style.left = rtl ? (hh.row.l - Hf.edge.l) * zh - rh * 0.62 + 'px' : (hh.row.r - Hf.edge.l) * zh + 2 + 'px';
+          add(hdv, dot);
+        }
+        if (best.omitted) add(mid, el('div', 'gap', '[…]'));
+        else hdv.style.marginBottom = '10px';
+      } else hdv.hidden = true;
+      place(pv, Pf, s, e, z);
+
+      // Everything but the chosen rows recedes under a veil of the card's own background.
+      const ns = 'http://www.w3.org/2000/svg';
+      const vh = Math.ceil((e - s) * z), vw = colW + 40;
+      const X = (x) => (x - Pf.edge.l) * z;
+      const shown = L.filter((x) => x.b > s && x.t < e);
+      const holes = shown.map((x) => `<rect x="${X(x.l) + 18}" y="${(x.t - s) * z - 2}" width="${(x.r - x.l) * z + 4}" height="${(x.b - x.t) * z + 4}" fill="black"/>`).join('');
+      const veil = document.createElementNS(ns, 'svg');
+      veil.classList.add('veil');
+      veil.setAttribute('width', vw);
+      veil.setAttribute('height', vh);
+      veil.innerHTML = `<defs><mask id="m"><rect width="${vw}" height="${vh}" fill="white"/>${holes}</mask></defs>`
+        + `<rect width="${vw}" height="${vh}" fill="var(--bg)" opacity="0.62" mask="url(#m)"/>`;
+      add(pv, veil);
+      // The accent beside the chosen rows, a constant distance from the first thing painted
+      // on them (a sense number hung before the passage included).
+      const rule = el('div', 'rule');
+      const t = Math.max(0, (shown[0].t - s) * z), b = Math.min(vh, (shown[shown.length - 1].b - s) * z);
+      const onRows = (l) => shown.some((x) => Math.min(x.b, l.b) - Math.max(x.t, l.t) > 1);
+      const ls = linesOf(Pf).filter(onRows);
+      const x = rtl ? X(Math.max(...ls.map((l) => l.r))) + 16 : X(Math.min(...ls.map((l) => l.l), ...markers(Pf.doc, ls).filter(onRows).map((m) => m.l))) - 18;
+      Object.assign(rule.style, { top: t + 'px', height: b - t + 'px', left: x + 'px' });
+      add(pv, rule);
+
+      // A little above the middle of the room between byline and mark.
+      grp.style.top = Math.round(lo + Math.max(0, room - grp.offsetHeight) * 0.4) + 'px';
+      finish('ready', { size });
+    }
+    window.layoutCard = (size) => {
+      try { layout(size); } catch (err) { finish('error', { size, reason: String(err) }); }
     };
-    if (best.showHead) {
-      place(hdv, Hf, hh.t0, hh.hb, zh);
-      if (hh.clamp) {
-        const dot = el('span', 'ell', '…');
-        const rh = (hh.row.b - hh.row.t) * zh;
-        dot.style.fontSize = Math.round(rh * 0.62) + 'px';
-        dot.style.top = (hh.row.t - hh.t0) * zh + rh * 0.22 + 'px';
-        dot.style.left = rtl ? (hh.row.l - Hf.edge.l) * zh - rh * 0.62 + 'px' : (hh.row.r - Hf.edge.l) * zh + 2 + 'px';
-        hdv.append(dot);
-      }
-      if (best.omitted) mid.append(el('div', 'gap', '[…]'));
-      else hdv.style.marginBottom = '10px';
-    } else hdv.hidden = true;
-    place(pv, Pf, s, e, z);
-    ink(Pf.doc, range); // last: wrapping its runs moves the range off them
-
-    // Everything but the chosen rows recedes under a veil of the card's own background.
-    const ns = 'http://www.w3.org/2000/svg';
-    const vh = Math.ceil((e - s) * z), vw = colW + 40;
-    const X = (x) => (x - Pf.edge.l) * z;
-    const shown = L.filter((x) => x.b > s && x.t < e);
-    const holes = shown.map((x) => `<rect x="${X(x.l) + 18}" y="${(x.t - s) * z - 2}" width="${(x.r - x.l) * z + 4}" height="${(x.b - x.t) * z + 4}" fill="black"/>`).join('');
-    const veil = document.createElementNS(ns, 'svg');
-    veil.classList.add('veil');
-    veil.setAttribute('width', vw);
-    veil.setAttribute('height', vh);
-    veil.innerHTML = `<defs><mask id="m"><rect width="${vw}" height="${vh}" fill="white"/>${holes}</mask></defs>`
-      + `<rect width="${vw}" height="${vh}" fill="var(--bg)" opacity="0.62" mask="url(#m)"/>`;
-    pv.append(veil);
-    // The accent beside the chosen rows, a constant distance from the first thing painted
-    // on them (a sense number hung before the passage included).
-    const rule = el('div', 'rule');
-    const t = Math.max(0, (shown[0].t - s) * z), b = Math.min(vh, (shown[shown.length - 1].b - s) * z);
-    const onRows = (l) => shown.some((x) => Math.min(x.b, l.b) - Math.max(x.t, l.t) > 1);
-    const ls = linesOf(Pf).filter(onRows);
-    const x = rtl ? X(Math.max(...ls.map((l) => l.r))) + 16 : X(Math.min(...ls.map((l) => l.l), ...markers(Pf.doc, ls).filter(onRows).map((m) => m.l))) - 18;
-    Object.assign(rule.style, { top: t + 'px', height: b - t + 'px', left: x + 'px' });
-    pv.append(rule);
-
-    // A little above the middle of the room between byline and mark.
-    grp.style.top = Math.round(lo + Math.max(0, room - grp.offsetHeight) * 0.4) + 'px';
-    finish('ready');
+    layoutCard(P.size || 'portrait');
   }
 })();

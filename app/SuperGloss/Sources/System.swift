@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import Carbon.HIToolbox
+import SwiftUI
 
 /// Plays dictionary audio natively (Ogg Vorbis is transcoded by the core).
 @MainActor
@@ -181,6 +182,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if url.host == "debug-select" {
                     let q = { (k: String) in comps?.queryItems?.first { $0.name == k }?.value ?? "" }
                     (AppModel.shared.article as? ArticleCoordinator)?.debugSelect(dict: q("dict"), from: q("from"), to: q("to"), before: q("before"))
+                    continue
+                }
+                // supergloss://debug-float: keeps the window over others, painting while another app is in front.
+                if url.host == "debug-float" {
+                    NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }?.level = .floating
+                    continue
+                }
+                // supergloss://debug-copy: Edit › Copy, as the window's first responder takes it.
+                if url.host == "debug-copy" {
+                    let w = NSApp.windows.first { $0.identifier?.rawValue.hasPrefix("main") == true }
+                    let took = w?.firstResponder?.tryToPerform(#selector(NSText.copy(_:)), with: nil) ?? false
+                    NSLog("debug-copy: first responder \(String(describing: w?.firstResponder.map { type(of: $0) })), took it: \(took)")
+                    continue
+                }
+                // supergloss://debug-share[?size=story]: ⇧⌘I, or a click on a size in the preview.
+                if url.host == "debug-share" {
+                    let size = comps?.queryItems?.first { $0.name == "size" }?.value.flatMap(CardSize.init)
+                    if let size, let p = AppModel.shared.sharing {
+                        withAnimation(.spring(duration: 0.32, bounce: 0.1)) { p.select(size) }
+                    } else {
+                        AppModel.shared.shareAsImage()
+                    }
                     continue
                 }
                 #endif

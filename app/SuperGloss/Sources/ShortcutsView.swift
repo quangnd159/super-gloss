@@ -29,10 +29,18 @@ struct ShortcutsView: View {
                 ShortcutRow("Go to a dictionary", keys: ["⌘", "J"])
                 ShortcutRow("Pronounce", keys: ["⌘", "P"])
                 ShortcutRow("Save the word, or remove it", keys: ["⌘", "D"])
-                ShortcutRow("Share the selected passage as an image", keys: ["⇧", "⌘", "I"])
                 ShortcutRow("Hide the dictionary you're reading", keys: ["⌥", "⌘", "←"])
                 ShortcutRow("Show it again", keys: ["⌥", "⌘", "→"])
                 ShortcutRow("Hide or show any dictionary", gesture: "Click its name")
+            }
+            Section("Share as image") {
+                ShortcutRow("Preview the selected passage as an image", keys: ["⇧", "⌘", "I"])
+                ShortcutRow("Portrait, square or story", keys: ["←"], or: ["→"])
+                ShortcutRow("Light or dark", keys: ["↑"], or: ["↓"])
+                ShortcutRow("Copy", keys: ["Return"], or: ["⌘", "C"])
+                ShortcutRow("Save to Downloads", keys: ["⌘", "S"])
+                ShortcutRow("Put it in another app", gesture: "Drag the card")
+                ShortcutRow("Close", keys: ["Esc"])
             }
             Section("Go") {
                 ShortcutRow("Back", keys: ["⌘", "["], or: ["⌘", "←"])

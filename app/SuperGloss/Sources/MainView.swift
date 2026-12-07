@@ -76,10 +76,11 @@ struct MainView: View {
             .overlay { if dropTargeted { DropTarget() } }
             .overlay(alignment: .bottomTrailing) {
                 VStack(alignment: .trailing, spacing: 0) {
-                    if let notice = model.notice { NoticePill(text: notice) }
+                    if let notice = model.notice { NoticePill(model: model, text: notice) }
                     UpdatePill(updater: .shared)
                 }
             }
+            .overlay { ShareLayer(model: model) }
         }
         .background(Color.paper)
         .ignoresSafeArea()
@@ -96,10 +97,17 @@ struct MainView: View {
             // Whenever the window comes forward, the search line is ready for typing —
             // unless the reader was working inside an article.
             guard let w = note.object as? NSWindow, w.identifier?.rawValue.hasPrefix("main") == true else { return }
-            if w.firstResponder is WKWebView { return }
-            if model.finding { findFocused = true } else if model.indexing { indexFocused = true } else { fieldFocused = true }
+            if w.firstResponder is WKWebView || model.sharing != nil { return }
+            refocus()
         }
+        // The share preview closed with the keyboard not back in an entry (AppModel.endShare).
+        .onChange(of: model.sharing == nil) { _, closed in
+            if closed, !(NSApp.keyWindow?.firstResponder is WKWebView) { refocus() }
+        }
+        // Whatever takes the reader elsewhere closes the preview (the focus ticks below too).
+        .onChange(of: model.shownWord) { model.endShare() }
         .onChange(of: model.focusTick) {
+            model.endShare()
             fieldFocused = true
             if model.selectAll {
                 DispatchQueue.main.async {
@@ -108,6 +116,7 @@ struct MainView: View {
             }
         }
         .onChange(of: model.indexFocusTick) {
+            model.endShare()
             indexFocused = true
             // A key typed in the article continues what is in the line.
             DispatchQueue.main.async {
@@ -119,6 +128,7 @@ struct MainView: View {
             if fieldFocused && model.indexing { model.endIndex(.stay, refocus: false) }
         }
         .onChange(of: model.findFocusTick) {
+            model.endShare()
             findFocused = true
             let all = model.findSelectAll
             DispatchQueue.main.async {
@@ -128,6 +138,11 @@ struct MainView: View {
                 NSApp.sendAction(sel, to: nil, from: nil)
             }
         }
+    }
+
+    /// The line the keyboard belongs on: find's or ⌘J's while open, else the search line.
+    private func refocus() {
+        if model.finding { findFocused = true } else if model.indexing { indexFocused = true } else { fieldFocused = true }
     }
 
     private func header(lead: CGFloat, width: CGFloat) -> some View {
@@ -995,19 +1010,31 @@ struct NoResults: View {
     }
 }
 
-/// A passing word in the window's corner, in the update pill's shape. It answers a command,
-/// so it comes at once; it leaves on its own (AppModel.tell).
+/// A passing word in the window's corner, in the update pill's shape, with a button when there
+/// is somewhere to go from it. It answers a command, so it comes at once; it leaves on its own
+/// (AppModel.tell), but not from under the pointer.
 struct NoticePill: View {
+    let model: AppModel
     let text: String
     var body: some View {
-        Text(text)
-            .font(.system(size: 13, weight: .medium))
-            .padding(.horizontal, 16)
-            .frame(height: 38)
-            .modifier(PillSurface(tint: .gray))
-            .padding(.trailing, 16)
-            .padding(.bottom, 16)
-            .transition(.asymmetric(insertion: .identity, removal: .opacity))
+        HStack(spacing: 10) {
+            Text(text)
+            if let action = model.noticeAction {
+                PillButton(title: action.title, tint: .primary) {
+                    action.run()
+                    model.dismissNotice()
+                }
+            }
+        }
+        .font(.system(size: 13, weight: .medium))
+        .padding(.leading, 16)
+        .padding(.trailing, model.noticeAction == nil ? 16 : 6)
+        .frame(height: 38)
+        .onHover { model.holdNotice($0) }
+        .modifier(PillSurface(tint: .gray))
+        .padding(.trailing, 16)
+        .padding(.bottom, 16)
+        .transition(.asymmetric(insertion: .identity, removal: .opacity))
     }
 }
 

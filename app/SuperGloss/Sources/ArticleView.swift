@@ -54,7 +54,7 @@ final class ArticleWebView: WKWebView {
     /// The right-click landed with a selection to share.
     var menuShare = false
     var lookUp: ((String) -> Void)?
-    /// Asks the page for its selection, to show the share picker (true) or only to have its card ready.
+    /// Asks the page for its selection, to show the share preview (true) or only to have its cards ready.
     var share: ((Bool) -> Void)?
 
     override func registerForDraggedTypes(_ newTypes: [NSPasteboard.PasteboardType]) {}
@@ -83,7 +83,7 @@ final class ArticleWebView: WKWebView {
             item.target = self
             if menuWord.isEmpty, !menu.items.isEmpty { menu.insertItem(.separator(), at: 0) }
             menu.insertItem(item, at: menuWord.isEmpty ? 0 : 1)
-            // The card is made while the pointer travels to the item.
+            // The cards are made while the pointer travels to the item.
             share?(false)
         }
         super.willOpenMenu(menu, with: event)
@@ -268,48 +268,36 @@ final class ArticleCoordinator: NSObject, ArticleController, WKURLSchemeHandler,
     private func share(_ body: [String: Any]) {
         guard let web, let dict = body["dict"] as? String, let word = model.shownWord,
               let hit = model.shown?.hits.first(where: { $0.dict == dict }),
-              let start = body["start"] as? String, let end = body["end"] as? String, let text = body["text"] as? String,
-              let r = body["rect"] as? [String: Double] else { return }
-        let present = body["present"] as? Bool ?? false
+              let start = body["start"] as? String, let end = body["end"] as? String, let text = body["text"] as? String
+        else { return }
+        let reading: CardTheme = web.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
+        let theme = model.cardTheme ?? reading
         let selection = ShareCard.Selection(
             dict: dict, entries: hit.entries, word: word,
             name: model.dictionaries.first { $0.id == dict }?.shortName ?? DictSummary.shorten(hit.name),
-            start: start, end: end, text: text,
-            dark: web.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
-        // CSS px in the page's viewport, to the view's points (the view is flipped).
-        let z = web.pageZoom
-        let rect = NSRect(x: (r["x"] ?? 0) * z, y: (r["y"] ?? 0) * z, width: (r["w"] ?? 0) * z, height: (r["h"] ?? 0) * z)
-        cards.render(selection) { [weak self] outcome in
+            start: start, end: end, text: text, dark: theme == .dark)
+        let size = model.cardSize
+        let preview = body["present"] as? Bool == true ? SharePreview(word: word, size: size, theme: theme) : nil
+        // The theme chosen first; the other behind it, so switching is instant too.
+        cards.render(selection, first: size, each: take(theme, into: preview, word: word))
+        cards.render(selection.flipped, first: size, after: true, each: take(theme == .dark ? .light : .dark, into: preview, word: word))
+    }
+
+    /// Hands `theme`'s cards to `preview` as they are made, opening it once the one chosen is.
+    private func take(_ theme: CardTheme, into preview: SharePreview?, word: String) -> ShareCard.Each {
+        { [weak self] size, outcome in
             // Not over a page the reader has since left for another word.
-            guard present, let self, let web = self.web, self.model.shownWord == word else { return }
-            switch outcome {
-            case let .image(file):
-                // Out of sight (scrolled away), it points from the edge of the view it lies past.
-                var at = rect.intersection(web.bounds)
-                if at.isEmpty {
-                    at = NSRect(x: min(max(rect.minX, 0), web.bounds.maxX), y: rect.maxY <= 0 ? 0 : web.bounds.maxY,
-                                width: min(rect.width, web.bounds.width), height: 0)
-                }
-                // The PNG and its file URL, and nothing else: Copy then leaves one pasteboard item carrying both,
-                // as a screenshot tool does. `NSItemProvider(contentsOf:)` adds `public.url` too, which Copy writes
-                // as items of their own, and a browser pastes the card three times.
-                let card = NSItemProvider()
-                card.registerFileRepresentation(forTypeIdentifier: UTType.png.identifier, fileOptions: [], visibility: .all) {
-                    $0(file, false, nil)
-                    return nil
-                }
-                card.registerDataRepresentation(forTypeIdentifier: UTType.fileURL.identifier, visibility: .all) {
-                    $0(file.dataRepresentation, nil)
-                    return nil
-                }
-                NSSharingServicePicker(items: [card]).show(relativeTo: at, of: web, preferredEdge: .maxY)
+            guard let preview, let self, self.model.shownWord == word else { return }
+            preview.take(.init(theme: theme, size: size), outcome)
+            if preview.settledOpen { return }
+            if preview.cards[preview.chosen] != nil {
+                self.model.openShare(preview)
                 if let t = self.shareAsked {
-                    Self.log.debug("picker \(Int((ContinuousClock.now - t) / .milliseconds(1))) ms after asking")
+                    Self.log.debug("preview \(Int((ContinuousClock.now - t) / .milliseconds(1))) ms after asking")
                 }
-            case .tooLong:
-                self.model.tell("Select less to share as an image")
-            case .failed:
-                NSSound.beep()
+            } else if preview.allMade(preview.theme), !CardSize.allCases.contains(where: { preview.cards[.init(theme: preview.theme, size: $0)] != nil }) {
+                preview.settledOpen = true
+                if preview.failed.isEmpty { self.model.tell("Select less to share as an image") } else { NSSound.beep() }
             }
         }
     }

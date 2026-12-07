@@ -288,10 +288,8 @@
         break;
       case 'share':
         if (m.sel) {
-          // the selection's box, in the page's viewport rather than its frame's
-          const b = f.iframe.getBoundingClientRect(), r = m.sel.rect;
           native({ type: 'share', present: !!m.present, dict: f.id, start: String(m.sel.start), end: String(m.sel.end),
-            text: String(m.sel.text), rect: { x: b.left + r.x, y: b.top + r.y, w: r.w, h: r.h } });
+            text: String(m.sel.text) });
         }
         break;
     }

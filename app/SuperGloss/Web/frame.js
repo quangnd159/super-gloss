@@ -510,10 +510,8 @@
   };
   const share = (present) => {
     const r = shareable();
-    const b = r && r.getBoundingClientRect();
     post({ type: 'share', present, sel: r && {
       start: path(r.startContainer, r.startOffset), end: path(r.endContainer, r.endOffset), text: r.toString(),
-      rect: { x: b.left, y: b.top, w: b.width, h: b.height },
     } });
   };
 

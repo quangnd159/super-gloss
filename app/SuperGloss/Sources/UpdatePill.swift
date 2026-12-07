@@ -127,7 +127,7 @@ struct PillSurface: ViewModifier {
     }
 }
 
-private struct PillButton: View {
+struct PillButton: View {
     let title: String
     let tint: Color
     let action: () -> Void
@@ -147,7 +147,7 @@ private struct PillButton: View {
     }
 }
 
-private struct CloseButton: View {
+struct CloseButton: View {
     let action: () -> Void
     @State private var hover = false
 

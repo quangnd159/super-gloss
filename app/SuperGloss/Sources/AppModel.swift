@@ -1,6 +1,7 @@
 import AppKit
 import Observation
 import SwiftUI
+import WebKit
 
 @MainActor
 protocol ArticleController: AnyObject {
@@ -9,8 +10,8 @@ protocol ArticleController: AnyObject {
     /// Hands a key to the page to scroll by, as if it had focus: WebKit's own keyboard scrolling.
     func scroll(with key: NSEvent)
     func pronounce()
-    /// Shares the selection in an entry as an image, from the system's share picker
-    /// (`present`), or only has its card made, ready for when it is asked for.
+    /// Shares the selection in an entry as an image, in the share preview (`present`), or only
+    /// has its cards made, ready for when they are asked for.
     func shareAsImage(present: Bool)
     func setZoom(_ zoom: Double)
     func setIcons(_ on: Bool)
@@ -35,6 +36,11 @@ enum IndexExit: String {
     case stay
     /// Esc: return to where the reader was.
     case back
+}
+
+struct NoticeAction {
+    let title: String
+    let run: () -> Void
 }
 
 @MainActor @Observable
@@ -116,11 +122,25 @@ final class AppModel {
 
     /// The page has a selection in one entry, for File › Share as Image.
     var canShare = false
+    /// Share as Image's preview while it is up.
+    private(set) var sharing: SharePreview?
+    /// The card size the reader last chose, made first next time.
+    var cardSize: CardSize {
+        get { prefs.cardSize }
+        set { prefs.cardSize = newValue }
+    }
+    /// The card theme the reader last chose; until they choose, cards follow the app's.
+    var cardTheme: CardTheme? {
+        get { prefs.cardTheme }
+        set { prefs.cardTheme = newValue }
+    }
     /// The pointer is over an entry that scrolls sideways, so a swipe there scrolls it.
     @ObservationIgnored var overWide = false
 
     /// A passing word to the reader, in the window's corner; it leaves on its own.
     private(set) var notice: String?
+    /// A button the notice offers, as the update pill does ("Show in Finder").
+    private(set) var noticeAction: NoticeAction?
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
 
     // MARK: saved words
@@ -720,19 +740,54 @@ final class AppModel {
     }
 
 
+    /// ⇧⌘I: the preview of the selection's card, or closes the one that is up.
     func shareAsImage() {
+        if sharing != nil { return endShare() }
         guard canShare else { return }
         article?.shareAsImage(present: true)
     }
 
-    func tell(_ message: String) {
+    func openShare(_ preview: SharePreview) {
+        preview.settledOpen = true
+        sharing = preview
+    }
+
+    /// Closes the preview, giving the keyboard back to the entry the reader was in (MainView
+    /// gives it to the line it belongs on otherwise).
+    func endShare() {
+        guard let preview = sharing else { return }
+        sharing = nil
+        if let entry = preview.returnTo as? WKWebView, let w = entry.window { w.makeFirstResponder(entry) }
+    }
+
+    func tell(_ message: String, action: NoticeAction? = nil) {
         notice = message
+        noticeAction = action
         AccessibilityNotification.Announcement(message).post()
+        holdNotice(false)
+    }
+
+    /// The pointer over the notice keeps it; leaving gives it its time again. One with a button
+    /// stays long enough to reach for it.
+    func holdNotice(_ held: Bool) {
         noticeTask?.cancel()
+        guard !held, notice != nil else { return }
+        let time: Duration = noticeAction == nil ? .seconds(2.5) : .seconds(5)
         noticeTask = Task {
-            try? await Task.sleep(for: .seconds(2.5))
+            try? await Task.sleep(for: time)
             guard !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.16)) { notice = nil }
+            withAnimation(.easeOut(duration: 0.16)) {
+                notice = nil
+                noticeAction = nil
+            }
+        }
+    }
+
+    func dismissNotice() {
+        noticeTask?.cancel()
+        withAnimation(.easeOut(duration: 0.16)) {
+            notice = nil
+            noticeAction = nil
         }
     }
 
@@ -904,6 +959,14 @@ final class Prefs {
     var disabled: [String] {
         get { d.stringArray(forKey: "disabled") ?? [] }
         set { d.set(newValue, forKey: "disabled") }
+    }
+    var cardSize: CardSize {
+        get { d.string(forKey: "cardSize").flatMap(CardSize.init) ?? .portrait }
+        set { d.set(newValue.rawValue, forKey: "cardSize") }
+    }
+    var cardTheme: CardTheme? {
+        get { d.string(forKey: "cardTheme").flatMap(CardTheme.init) }
+        set { d.set(newValue?.rawValue, forKey: "cardTheme") }
     }
     var history: [String] {
         get { d.stringArray(forKey: "history") ?? [] }

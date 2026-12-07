@@ -46,7 +46,7 @@ struct AppCommands: Commands {
             Divider()
             Button("Share as Image…") { model.shareAsImage() }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
-                .disabled(!model.canShare)
+                .disabled(!model.canShare && model.sharing == nil)
         }
         CommandGroup(replacing: .printItem) {}
         CommandGroup(after: .textEditing) {

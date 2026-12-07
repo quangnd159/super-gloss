@@ -2,8 +2,8 @@
 // core, and reports each article frame that scrolls sideways, misses an image, reads in
 // the browser's default face, raises a script error or keeps growing. Pages in fixtures/
 // stand in for markup the dictionaries at hand don't have. With --cards, each entry is also
-// shared as an image twice, as the app does it: a few words must make a card, the whole entry
-// a card or the too-long notice. Run it through
+// shared as an image twice, as the app does it, at every size: a few words must make a card,
+// the whole entry a card or the too-long notice, and what fits one size fits every taller one. Run it through
 // scripts/render-audit.sh, from the repository root.
 import AppKit
 import WebKit
@@ -155,7 +155,7 @@ let cardConfig = WKWebViewConfiguration()
 cardConfig.websiteDataStore = config.websiteDataStore
 cardConfig.setURLSchemeHandler(host, forURLScheme: "sgloss")
 cardConfig.userContentController.add(host, name: "card")
-let cardView = WKWebView(frame: NSRect(x: 0, y: 0, width: 540, height: 675), configuration: cardConfig)
+let cardView = WKWebView(frame: NSRect(x: 0, y: 0, width: 540, height: 960), configuration: cardConfig)
 cardView.setValue(false, forKey: "drawsBackground")
 cardView.appearance = app.appearance
 
@@ -230,7 +230,7 @@ func shoot(_ word: String, to dir: URL) {
 
 // ---------- share as image ----------
 
-struct Card { let word: String; let source: String; let what: String; let ms: Int; let problem: String? }
+struct Card { let word: String; let source: String; let what: String; let size: String; let ms: Int; let problem: String? }
 var made: [Card] = []
 
 // Selects in each frame what `select` sets `r` to, has the page hand it over as it does for
@@ -250,35 +250,68 @@ func shareCards(_ word: String, _ hits: [[String: Any]]) {
             var deadline = Date().addingTimeInterval(2)
             while host.shared == nil && Date() < deadline { spin(0.01) }
             guard let s = host.shared else {
-                made.append(Card(word: word, source: hit["name"] as! String, what: what, ms: 0, problem: "the page didn't hand it over"))
+                made.append(Card(word: word, source: hit["name"] as! String, what: what, size: "", ms: 0, problem: "the page didn't hand it over"))
                 continue
             }
             var c = URLComponents(string: "sgloss://\(hit["id"]!)/__card/card.html")!
             c.queryItems = [("e", URLComponents(string: url)?.queryItems?.first?.value), ("word", word), ("name", hit["name"] as? String),
-                            ("start", s["start"] as? String), ("end", s["end"] as? String), ("text", s["text"] as? String)].map { URLQueryItem(name: $0, value: $1) }
+                            ("start", s["start"] as? String), ("end", s["end"] as? String), ("text", s["text"] as? String), ("size", "square")].map { URLQueryItem(name: $0, value: $1) }
             c.percentEncodedQuery = c.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-            let t = Date()
-            cardView.load(URLRequest(url: c.url!))
-            deadline = t.addingTimeInterval(6)
-            while host.card == nil && Date() < deadline { spin(0.01) }
-            let ms = Int(Date().timeIntervalSince(t) * 1000)
-            let state = host.card?["state"] as? String ?? "timed out"
-            var problem: String? = state == "ready" || state == "too-long" && !fits ? nil : "\(state) \(host.card?["reason"] ?? "")"
-            if state == "ready" {
-                // Something marked, between the byline and the mark.
-                problem = eval("""
-                    (() => {
-                      const box = (s) => document.querySelector(s).getBoundingClientRect();
-                      const g = box('.grp'), p = [...document.querySelectorAll('.win')].at(-1).getBoundingClientRect();
-                      return !(p.height > 0) ? 'no passage' : !(document.querySelector('.rule')?.offsetHeight > 0) ? 'no accent line'
-                        : g.top < box('.by').bottom || g.bottom > box('.mark').top ? 'out of its room' : '';
-                    })()
-                    """, on: cardView) as? String
-                if problem == "" { problem = nil }
+            // As the app does it: the first size loads the entry, the others lay it out again.
+            var fitted: [String] = []
+            for (i, size) in ["square", "portrait", "story"].enumerated() {
+                host.card = nil
+                let t = Date()
+                if i == 0 {
+                    cardView.load(URLRequest(url: c.url!))
+                } else {
+                    _ = eval("layoutCard('\(size)'), 0", on: cardView)
+                }
+                deadline = t.addingTimeInterval(6)
+                while host.card == nil && Date() < deadline { spin(0.01) }
+                let ms = Int(Date().timeIntervalSince(t) * 1000)
+                let state = host.card?["state"] as? String ?? "timed out"
+                var problem: String? = state == "ready" || state == "too-long" && !fits ? nil
+                    : "\(state) \(host.card?["reason"] ?? "")"
+                if problem == nil, host.card?["size"] as? String != size { problem = "answered for \(host.card?["size"] ?? "no size")" }
+                if state == "ready" {
+                    fitted.append(size)
+                    // Something marked, between the byline and the mark.
+                    problem = eval("""
+                        (() => {
+                          const box = (s) => document.querySelector(s).getBoundingClientRect();
+                          const g = box('.grp'), p = [...document.querySelectorAll('.win')].at(-1).getBoundingClientRect();
+                          return !(p.height > 0) ? 'no passage' : !(document.querySelector('.rule')?.offsetHeight > 0) ? 'no accent line'
+                            : document.querySelectorAll('.rule').length > 1 ? 'a rule left from the last size'
+                            : g.top < box('.by').bottom || g.bottom > box('.mark').top ? 'out of its room' : '';
+                        })()
+                        """, on: cardView) as? String
+                    if problem == "" { problem = nil }
+                    if let shots { shootCard(cardView, size: size, to: shots.appendingPathComponent("cards/\(word) · \(hit["name"]!) · \(what) · \(size).png")) }
+                } else if !fitted.isEmpty, problem == nil {
+                    problem = "fits \(fitted.last!) but not \(size)"
+                }
+                made.append(Card(word: word, source: hit["name"] as! String, what: what, size: size, ms: ms, problem: problem))
             }
-            made.append(Card(word: word, source: hit["name"] as! String, what: what, ms: ms, problem: problem))
         }
     }
+}
+
+/// The card as the app captures it: 1080 wide, as tall as its size.
+func shootCard(_ view: WKWebView, size: String, to file: URL) {
+    let h: CGFloat = ["square": 540, "portrait": 675, "story": 960][size]!
+    let cfg = WKSnapshotConfiguration()
+    cfg.rect = CGRect(x: 0, y: 0, width: 540, height: h)
+    cfg.snapshotWidth = NSNumber(value: 1080 / (NSScreen.main?.backingScaleFactor ?? 2))
+    var done = false
+    view.takeSnapshot(with: cfg) { image, _ in
+        if let image, let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? png.write(to: file)
+        }
+        done = true
+    }
+    while !done { spin(0.01) }
 }
 
 for word in words {
@@ -322,8 +355,12 @@ list("Default face (Times)", frames.filter { ($0.probe["face"] as! String).hasPr
 list("Missing images", frames.filter { !($0.probe["broken"] as! [String]).isEmpty }) { ($0.probe["broken"] as! [String]).prefix(3).joined(separator: " ") }
 list("Script errors", frames.filter { !($0.probe["errors"] as! [String]).isEmpty }) { ($0.probe["errors"] as! [String]).prefix(2).joined(separator: " | ") }
 if cards {
-    let ms = made.map(\.ms).sorted()
-    print("\n\(made.count) cards, median \(ms.isEmpty ? 0 : ms[ms.count / 2]) ms, slowest \(ms.last ?? 0) ms")
+    print("\n\(made.count) cards")
+    for (size, how) in [("square", "loading the entry"), ("portrait", "laid out again"), ("story", "laid out again")] {
+        let these = made.filter { $0.size == size }.sorted { $0.ms < $1.ms }
+        guard let slowest = these.last else { continue }
+        print("  \(size), \(how): median \(these[these.count / 2].ms) ms, slowest \(slowest.ms) ms (\(slowest.source) · \(slowest.word) · \(slowest.what))")
+    }
     let bad = made.filter { $0.problem != nil }
     print("Cards gone wrong: \(bad.count)")
     for c in bad.prefix(40) { print("  \(c.source) · \(c.word) · \(c.what): \(c.problem!)") }
