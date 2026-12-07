@@ -7,6 +7,10 @@ Super Gloss stays minimal and should just work. Each item below has to fit that.
 1. **Lemmatizers beyond English** (French, German, Spanish, …), so "ran → run"-style matching works in every language.
 2. **UI tests.** Automated tests for the hotkey and focus behavior. (The universal build and the signed, notarized DMG shipped in 1.0.0.)
 
+## Shipped in 1.5.1
+
+- **No lost first letter.** Typing straight after calling Super Gloss up with the hotkey, or after `⌘-Tab` back while reading an entry, no longer drops the first letter (or replaces the word with all but it).
+
 ## Shipped in 1.5.0
 
 - **A preview for Share as Image.** `⇧⌘I` (or right-click a selection) now opens the card in the window instead of the share menu, in three sizes: portrait (1080 × 1350), square (1080 × 1080) and story (1080 × 1920). A story card keeps its text clear of what story apps lay over the top and bottom.
