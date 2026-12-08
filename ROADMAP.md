@@ -7,6 +7,12 @@ Super Gloss stays minimal and should just work. Each item below has to fit that.
 1. **Lemmatizers beyond English** (French, German, Spanish, …), so "ran → run"-style matching works in every language.
 2. **UI tests.** Automated tests for the hotkey and focus behavior. (The universal build and the signed, notarized DMG shipped in 1.0.0.)
 
+## Shipped in 1.6.0
+
+- **The folder is the library.** Add a dictionary to your dictionaries folder, replace one or remove one, and Super Gloss follows within a second or two, with no restart and no Rescan button. A dictionary still being copied in waits until it's whole, and one that leaves and comes back (a renamed folder, an ejected disk) keeps its place and opens without reindexing.
+- **Never waits on a disk.** Looking through the folders happens in the background, so a slow or sleeping drive can't hold up the window.
+- **A calmer Dictionaries pane.** With nothing added yet, Settings says so and offers Add Dictionaries…, and it takes folders dropped on it, like the main window. Locations show the folder's name and where it is, and say when one can't be found.
+
 ## Shipped in 1.5.1
 
 - **No lost first letter.** Typing straight after calling Super Gloss up with the hotkey, or after `⌘-Tab` back while reading an entry, no longer drops the first letter (or replaces the word with all but it).

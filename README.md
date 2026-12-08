@@ -40,7 +40,7 @@ The app icon is an Icon Composer document, `app/SuperGloss/AppIcon.icon`, genera
 
 ## Using it
 
-On first launch, drop a folder of dictionaries onto the window (or choose **File → Add Dictionaries…**). Each dictionary is indexed once and reopened from the cache in milliseconds after that.
+On first launch, drop a folder of dictionaries onto the window (or choose **File → Add Dictionaries…**). Each dictionary is indexed once and reopened from the cache in milliseconds after that. After that the folder is the library: dictionaries you add to it, replace or remove show up or go within a second or two, with no restart. One still being copied in waits until it's whole.
 
 | | |
 | --- | --- |
