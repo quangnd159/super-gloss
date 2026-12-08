@@ -63,10 +63,18 @@ struct MainView: View {
                         .opacity(model.query.isEmpty || model.noResults ? 0 : 1)
                     if model.query.isEmpty {
                         Home(model: model, lead: lead)
-                    } else if model.noResults {
-                        NoResults(query: model.query)
-                            .padding(.leading, lead)
-                            .padding(.top, 26)
+                    } else if model.noResults && model.libraryOpened {
+                        // With no dictionaries (their folder renamed or its disk ejected), the
+                        // word isn't missing: there's nothing to look in.
+                        Group {
+                            if model.dictionaries.isEmpty {
+                                Onboarding(model: model).frame(maxWidth: Column.reading, alignment: .leading)
+                            } else {
+                                NoResults(query: model.query)
+                            }
+                        }
+                        .padding(.leading, lead)
+                        .padding(.top, 26)
                     }
                 }
                 .background { SwipeArea(model: model) }
@@ -201,17 +209,20 @@ struct MainView: View {
         .opacity(model.backStack.isEmpty && model.forwardStack.isEmpty ? 0 : 1)
     }
 
-    private func drop(_ providers: [NSItemProvider]) -> Bool {
-        var accepted = false
-        for p in providers where p.canLoadObject(ofClass: URL.self) {
-            accepted = true
-            _ = p.loadObject(ofClass: URL.self) { url, _ in
-                guard let url, url.isFileURL else { return }
-                Task { @MainActor in AppModel.shared.addRoots([url]) }
-            }
+    private func drop(_ providers: [NSItemProvider]) -> Bool { addDroppedDictionaries(providers) }
+}
+
+/// Adds the files and folders dropped on a window to the library.
+func addDroppedDictionaries(_ providers: [NSItemProvider]) -> Bool {
+    var accepted = false
+    for p in providers where p.canLoadObject(ofClass: URL.self) {
+        accepted = true
+        _ = p.loadObject(ofClass: URL.self) { url, _ in
+            guard let url, url.isFileURL else { return }
+            Task { @MainActor in AppModel.shared.addRoots([url]) }
         }
-        return accepted
     }
+    return accepted
 }
 
 // MARK: - Search field
@@ -697,7 +708,10 @@ struct Home: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        if model.dictionaries.isEmpty {
+        if !model.libraryOpened {
+            // A few milliseconds at launch: nothing, rather than an onboarding page that flashes.
+            Color.clear
+        } else if model.dictionaries.isEmpty {
             Onboarding(model: model)
                 .frame(maxWidth: Column.reading, maxHeight: .infinity, alignment: .topLeading)
                 .padding(.leading, lead)
@@ -983,7 +997,7 @@ struct Onboarding: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(model.busy.isEmpty ? "Bring your dictionaries" : "Looking for dictionaries…")
                 .font(.system(size: 22, design: .serif))
-            Text("Drop dictionary files or folders anywhere in this window. Super Gloss reads MDict, StarDict, ABBYY Lingvo DSL, Babylon, dictd and XDXF — with their sounds and pictures.")
+            Text("Drop dictionary files or folders anywhere in this window. Super Gloss reads MDict, StarDict, ABBYY Lingvo DSL, Babylon, dictd and XDXF.")
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

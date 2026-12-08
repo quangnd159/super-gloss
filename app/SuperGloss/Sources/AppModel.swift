@@ -175,6 +175,11 @@ final class AppModel {
     private(set) var dictionaries: [DictSummary] = []
     /// Folders and files dictionaries are read from, as Settings lists them.
     private(set) var roots: [String] = []
+    /// Locations that weren't there at the last scan: renamed, moved, or on an ejected disk.
+    private(set) var missingRoots: Set<String> = []
+    /// The first scan of the locations has finished: until then, an empty library means
+    /// "not looked yet", not "no dictionaries".
+    private(set) var libraryOpened = false
     var busy: [DictSummary] { dictionaries.filter(\.isBusy) }
     var indexingProgress: Double? {
         let b = busy
@@ -204,6 +209,17 @@ final class AppModel {
     @ObservationIgnored private var lastGeneration: UInt64 = 0
     @ObservationIgnored private var lastReadyIDs: Set<String> = []
     @ObservationIgnored private var pendingResume: Visit?
+    /// Follows the dictionary folders, so dictionaries added, changed or removed there appear
+    /// and go while the app runs.
+    @ObservationIgnored private lazy var watcher = FolderWatcher { [weak self] in self?.applyConfiguration() }
+    @ObservationIgnored private var settleTask: Task<Void, Never>?
+    /// How long a dictionary's files must stay unchanged before it's indexed.
+    nonisolated private static let settle: Duration = .seconds(2)
+    /// A scan is running; `rescan` asks for another once it's done, with the settings as they
+    /// are then. `afterScan` runs when the library reflects the latest settings.
+    @ObservationIgnored private var scanning = false
+    @ObservationIgnored private var rescan = false
+    @ObservationIgnored private var afterScan: [() -> Void] = []
 
     private init() {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -224,10 +240,49 @@ final class AppModel {
 
     // MARK: configuration
 
-    func applyConfiguration() {
-        engine.configure(roots: prefs.roots, order: prefs.order, disabled: prefs.disabled)
+    /// Scans the locations and opens what's there, off the main thread: a slow or unanswering
+    /// disk (a network share) must never stall the window. Scans run one at a time; changes
+    /// that come in meanwhile are folded into a single scan after it. `then` runs once the
+    /// library reflects the settings as they are now.
+    func applyConfiguration(then: (() -> Void)? = nil) {
+        if let then { afterScan.append(then) }
+        watcher.watch(prefs.roots)
+        guard !scanning else {
+            rescan = true
+            return
+        }
+        scanning = true
+        let (engine, roots, order, disabled) = (engine, prefs.roots, prefs.order, prefs.disabled)
+        Task.detached(priority: .userInitiated) { [weak self] in
+            // A dictionary still being copied in is indexed once its files stop changing.
+            let settling = engine.configure(roots: roots, order: order, disabled: disabled, settle: Self.settle)
+            let missing = Set(roots.filter { !FileManager.default.fileExists(atPath: $0) })
+            await self?.scanned(settling: settling, missing: missing)
+        }
+    }
+
+    private func scanned(settling: Bool, missing: Set<String>) {
+        scanning = false
+        if rescan {
+            rescan = false
+            applyConfiguration()
+            return
+        }
+        libraryOpened = true
+        missingRoots = missing
+        settleTask?.cancel()
+        if settling {
+            settleTask = Task { [weak self] in
+                try? await Task.sleep(for: Self.settle)
+                guard !Task.isCancelled else { return }
+                self?.applyConfiguration()
+            }
+        }
         refreshDictionaries()
         startPolling()
+        let done = afterScan
+        afterScan = []
+        done.forEach { $0() }
     }
 
     func addRoots(_ urls: [URL]) {
@@ -257,8 +312,9 @@ final class AppModel {
         var ids = dictionaries.map(\.id)
         ids.move(fromOffsets: fromOffsets, toOffset: toOffset)
         prefs.order = ids
-        applyConfiguration()
-        refreshCurrent()
+        // The row stays where it was dropped while the library catches up.
+        dictionaries.move(fromOffsets: fromOffsets, toOffset: toOffset)
+        applyConfiguration { [weak self] in self?.refreshCurrent() }
     }
 
     func reindex(_ id: String) {
@@ -289,12 +345,10 @@ final class AppModel {
     private func refreshDictionaries() {
         dictionaries = engine.dictionaries()
         let ready = Set(dictionaries.filter(\.isReady).map(\.id))
-        if !ready.subtracting(lastReadyIDs).isEmpty {
-            lastReadyIDs = ready
-            refreshCurrent()
-        } else {
-            lastReadyIDs = ready
-        }
+        // Arrivals join the page; a dictionary that went (its file removed) leaves it.
+        guard ready != lastReadyIDs else { return }
+        lastReadyIDs = ready
+        refreshCurrent()
     }
 
     /// Re-runs the current search so newly indexed or re-ordered sources appear.

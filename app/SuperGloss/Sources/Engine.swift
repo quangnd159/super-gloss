@@ -35,11 +35,17 @@ final class Engine: @unchecked Sendable {
 
     private static let log = Logger(subsystem: "app.supergloss", category: "engine")
 
-    func configure(roots: [String], order: [String], disabled: [String]) {
-        let cfg: [String: [String]] = ["roots": roots, "order": order, "disabled": disabled]
+    /// Finds and indexes the dictionaries under `roots`. Ones whose files changed within
+    /// `settle` are left for later; the result says whether any were, so configure again.
+    @discardableResult
+    func configure(roots: [String], order: [String], disabled: [String], settle: Duration = .zero) -> Bool {
+        let cfg: [String: Any] = [
+            "roots": roots, "order": order, "disabled": disabled,
+            "settle_ms": settle / .milliseconds(1),
+        ]
         guard let data = try? JSONSerialization.data(withJSONObject: cfg),
-              let json = String(data: data, encoding: .utf8) else { return }
-        json.withCString { sg_configure(lib, $0) }
+              let json = String(data: data, encoding: .utf8) else { return false }
+        return json.withCString { sg_configure(lib, $0) }
     }
 
     func setEnabled(_ id: String, _ enabled: Bool) {

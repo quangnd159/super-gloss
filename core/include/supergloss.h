@@ -10,7 +10,9 @@ typedef struct SGLibrary SGLibrary;
 SGLibrary *sg_library_new(const char *cache_dir);
 void sg_library_free(SGLibrary *lib);
 
-void sg_configure(const SGLibrary *lib, const char *config_json);
+// Returns true when some dictionaries are still being written (config "settle_ms"):
+// configure again once they've settled.
+bool sg_configure(const SGLibrary *lib, const char *config_json);
 void sg_set_enabled(const SGLibrary *lib, const char *dict_id, bool enabled);
 void sg_reindex(const SGLibrary *lib, const char *dict_id);
 uint64_t sg_generation(const SGLibrary *lib);

@@ -129,6 +129,20 @@ fn sweep_builds(cache_root: &Path) {
     }
 }
 
+/// Whether any of a dictionary's files (as `stat` fingerprints them) changed within
+/// `window`. A copy keeps a file's time at "now" until it finishes; a time in the future
+/// (another machine's clock) counts as settled, or it never would be.
+fn being_written(fp: &[(String, u64, i64)], window: std::time::Duration) -> bool {
+    let now = std::time::SystemTime::now();
+    fp.iter().any(|(p, _, _)| {
+        std::fs::metadata(p)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| now.duration_since(t).ok())
+            .is_some_and(|age| age < window)
+    })
+}
+
 fn stat(p: &Path) -> Option<(String, u64, i64)> {
     let m = std::fs::metadata(p).ok()?;
     let mtime = m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64).unwrap_or(0);
@@ -143,6 +157,10 @@ pub struct Config {
     pub order: Vec<String>,
     #[serde(default)]
     pub disabled: Vec<String>,
+    /// Leave alone a dictionary whose files changed less than this many milliseconds ago:
+    /// it is probably still being copied in. Zero (the default) indexes everything found.
+    #[serde(default)]
+    pub settle_ms: u64,
 }
 
 #[derive(Serialize)]
@@ -390,7 +408,10 @@ impl Library {
         found
     }
 
-    pub fn configure(self: &Arc<Self>, cfg: &Config) {
+    /// Finds the dictionaries under the configured folders and indexes the new or changed
+    /// ones. Returns true when some were left for later because their files are still
+    /// being written (see `Config::settle_ms`): configure again once they've settled.
+    pub fn configure(self: &Arc<Self>, cfg: &Config) -> bool {
         let roots: Vec<PathBuf> = cfg.roots.iter().map(|r| PathBuf::from(expand_tilde(r))).collect();
         let found = Self::discover(&roots);
         let existing: HashMap<String, Arc<Dict>> =
@@ -400,6 +421,8 @@ impl Library {
         for (_, p) in &found {
             *per_dir.entry(p.parent().unwrap_or(Path::new("/")).to_path_buf()).or_default() += 1;
         }
+        let settle = std::time::Duration::from_millis(cfg.settle_ms);
+        let mut settling = false;
         let mut list: Vec<Arc<Dict>> = Vec::new();
         for (kind, path) in found {
             let id = dict_id(&path);
@@ -408,11 +431,17 @@ impl Library {
                 .filter_map(|p| stat(&p))
                 .collect();
             fp.sort();
-            if let Some(d) = existing.get(&id) {
-                if d.fingerprint == fp && !matches!(d.state(), State::Failed(_)) {
-                    list.push(d.clone());
-                    continue;
-                }
+            let old = existing.get(&id);
+            // Unchanged files keep their dictionary as it is, a failed one included: it
+            // would only fail again. Rebuild Index (`reindex`) is there to try anyway.
+            if let Some(d) = old.filter(|d| d.fingerprint == fp) {
+                list.push(d.clone());
+                continue;
+            }
+            if !settle.is_zero() && being_written(&fp, settle) {
+                settling = true;
+                list.extend(old.cloned());
+                continue;
             }
             let multi = per_dir.get(path.parent().unwrap_or(Path::new("/"))).copied().unwrap_or(0) > 1;
             list.push(Arc::new(Dict {
@@ -435,6 +464,7 @@ impl Library {
         *self.disabled.write().unwrap() = cfg.disabled.iter().cloned().collect();
         self.bump();
         self.spawn_workers();
+        settling
     }
 
     pub fn set_enabled(&self, id: &str, enabled: bool) {
@@ -1544,6 +1574,46 @@ mod tests {
         assert!(evil.error.as_deref().is_some_and(|e| !e.is_empty()));
         assert!(s.iter().any(|d| d.name == "good" && d.state == "ready"));
         assert!(std::fs::read_dir(root.join("cache")).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().contains(BUILD_MARK)));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn reconfiguring_follows_the_folder() {
+        let (lib, root) = library("follow", |d| dsl(d, "one", &["apple"]));
+        let dicts = root.join("dicts");
+        let cfg = |settle_ms| Config { roots: vec![dicts.to_string_lossy().into_owned()], settle_ms, ..Default::default() };
+        let names = |lib: &Library| lib.summaries().into_iter().map(|d| (d.name, d.state)).collect::<Vec<_>>();
+
+        // A file written just now is left until it settles, then indexed.
+        dsl(&dicts, "two", &["banana"]);
+        assert!(lib.configure(&cfg(60_000)));
+        lib.wait_idle();
+        assert_eq!(names(&lib), [("one".to_string(), "ready")]);
+        assert!(!lib.configure(&cfg(0)));
+        lib.wait_idle();
+        assert_eq!(lib.summaries().len(), 2);
+        assert_eq!(words(&lib.suggest("ban", 10)), ["banana"]);
+
+        // A removed dictionary goes; its index stays, so it comes back without a rebuild.
+        let id = lib.summaries().iter().find(|d| d.name == "two").unwrap().id.clone();
+        std::fs::rename(dicts.join("two.dsl"), root.join("two.dsl")).unwrap();
+        assert!(!lib.configure(&cfg(60_000)));
+        assert_eq!(names(&lib), [("one".to_string(), "ready")]);
+        assert!(root.join("cache").join(&id).join("meta.json").is_file());
+        std::fs::rename(root.join("two.dsl"), dicts.join("two.dsl")).unwrap();
+        lib.configure(&cfg(0));
+        lib.wait_idle();
+        assert!(lib.summaries().iter().any(|d| d.id == id && d.state == "ready"));
+
+        // A failed dictionary whose files haven't changed isn't tried again.
+        std::fs::write(dicts.join("bad.mdx"), b"not a dictionary").unwrap();
+        lib.configure(&cfg(0));
+        lib.wait_idle();
+        let bad = |lib: &Library| lib.summaries().into_iter().find(|d| d.path.ends_with("bad.mdx")).unwrap();
+        assert_eq!(bad(&lib).state, "failed");
+        let before = lib.dict(&bad(&lib).id).unwrap();
+        lib.configure(&cfg(0));
+        assert!(Arc::ptr_eq(&before, &lib.dict(&bad(&lib).id).unwrap()));
         let _ = std::fs::remove_dir_all(&root);
     }
 
