@@ -33,10 +33,16 @@ echo "==> Packaging $dmg"
 mkdir -p "$dist"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-cp -R "$app" "$stage/"
-ln -s /Applications "$stage/Applications"
+# The window's background, at 1x and 2x in one TIFF; dmgbuild lays out the window around it.
+swift scripts/dmg/background.swift "$stage/background.png" 1
+swift scripts/dmg/background.swift "$stage/background@2x.png" 2
+tiffutil -cathidpicheck "$stage/background.png" "$stage/background@2x.png" -out "$stage/background.tiff" 2>/dev/null
+# The mounted disk's icon: a drive wearing the app icon's artwork.
+swift scripts/dmg/volume-icon.swift app/SuperGloss/AppIcon.icon "$stage/Volume.iconset"
+iconutil -c icns "$stage/Volume.iconset" -o "$stage/Volume.icns"
 rm -f "$dmg"
-hdiutil create -volname "Super Gloss" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$dmg" >/dev/null
+uvx dmgbuild -s scripts/dmg/settings.py -D app="$app" -D background="$stage/background.tiff" \
+  -D icon="$stage/Volume.icns" "Super Gloss" "$dmg" >/dev/null
 codesign --force --timestamp --sign "$identity" "$dmg"
 
 # The same signed app; notarizing the disk image covers it too (same code).
