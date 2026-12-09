@@ -7,6 +7,7 @@ import WebKit
 
 struct ArticleView: NSViewRepresentable {
     let model: AppModel
+    @Binding var dropTargeted: Bool
 
     func makeCoordinator() -> ArticleCoordinator { ArticleCoordinator(model: model) }
 
@@ -36,6 +37,9 @@ struct ArticleView: NSViewRepresentable {
         web.lookUp = { [weak model] w in model?.commit(w) }
         web.share = { [weak c] present in c?.shareAsImage(present: present) }
         web.typed = { [weak model] k in model?.typed(k) }
+        let targeted = $dropTargeted
+        web.dropTargeted = { on in if targeted.wrappedValue != on { targeted.wrappedValue = on } }
+        web.acceptFileDrops()
         c.web = web
         model.article = c
         web.load(URLRequest(url: URL(string: "sgloss://app/index.html")!))
@@ -45,8 +49,8 @@ struct ArticleView: NSViewRepresentable {
     func updateNSView(_ nsView: ArticleWebView, context: Context) {}
 }
 
-/// WKWebView without browser affordances: no file drops (the window handles
-/// dictionary drops), no reload/navigation menu items. Its right-click menu opens with
+/// WKWebView without browser affordances: file drops add dictionaries rather than open
+/// the file, no reload/navigation menu items. Its right-click menu opens with
 /// looking up the word under the pointer here, in place of the system's dictionary, and
 /// offers a selection to share as an image.
 final class ArticleWebView: WKWebView {
@@ -79,7 +83,37 @@ final class ArticleWebView: WKWebView {
         return s
     }
 
+    // Files dropped on the page add dictionaries, as anywhere in the window. SwiftUI's
+    // onDrop doesn't reach over the page (an AppKit view), so the page takes file drops
+    // itself, and nothing else: WebKit's own drop types are never registered.
+    var dropTargeted: ((Bool) -> Void)?
+
     override func registerForDraggedTypes(_ newTypes: [NSPasteboard.PasteboardType]) {}
+
+    func acceptFileDrops() { super.registerForDraggedTypes([.fileURL]) }
+
+    private static let fileURLsOnly: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+
+    override func draggingEntered(_ info: NSDraggingInfo) -> NSDragOperation { draggingUpdated(info) }
+
+    override func draggingUpdated(_ info: NSDraggingInfo) -> NSDragOperation {
+        let files = info.draggingPasteboard.canReadObject(forClasses: [NSURL.self], options: Self.fileURLsOnly)
+        dropTargeted?(files)
+        return files ? .copy : []
+    }
+
+    override func draggingExited(_ info: NSDraggingInfo?) { dropTargeted?(false) }
+    override func draggingEnded(_ info: NSDraggingInfo) { dropTargeted?(false) }
+    override func prepareForDragOperation(_ info: NSDraggingInfo) -> Bool { true }
+    override func concludeDragOperation(_ info: NSDraggingInfo?) {}
+
+    override func performDragOperation(_ info: NSDraggingInfo) -> Bool {
+        dropTargeted?(false)
+        guard let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: Self.fileURLsOnly) as? [URL],
+              !urls.isEmpty else { return false }
+        AppModel.shared.addRoots(urls)
+        return true
+    }
 
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         let drop: Set<String> = [

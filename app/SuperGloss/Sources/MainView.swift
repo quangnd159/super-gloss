@@ -59,7 +59,7 @@ struct MainView: View {
             VStack(spacing: 0) {
                 header(lead: lead, width: column.width)
                 ZStack(alignment: .topLeading) {
-                    ArticleView(model: model)
+                    ArticleView(model: model, dropTargeted: $dropTargeted)
                         .opacity(model.query.isEmpty || model.noResults ? 0 : 1)
                     if model.query.isEmpty {
                         Home(model: model, lead: lead)

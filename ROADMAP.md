@@ -7,6 +7,10 @@ Super Gloss stays minimal and should just work. Each item below has to fit that.
 1. **Lemmatizers beyond English** (French, German, Spanish, …), so "ran → run"-style matching works in every language.
 2. **UI tests.** Automated tests for the hotkey and focus behavior. (The universal build and the signed, notarized DMG shipped in 1.0.0.)
 
+## Shipped in 1.6.1
+
+- **Drops land anywhere.** Dropping dictionaries or folders on the main window works everywhere on it, on the welcome page and over an open entry, not only along the top.
+
 ## Shipped in 1.6.0
 
 - **The folder is the library.** Add a dictionary to your dictionaries folder, replace one or remove one, and Super Gloss follows within a second or two, with no restart and no Rescan button. A dictionary still being copied in waits until it's whole, and one that leaves and comes back (a renamed folder, an ejected disk) keeps its place and opens without reindexing.
